@@ -159,6 +159,10 @@ pip install cryptography   # only needed when using export_rt.py
    if it fails due to environment differences, fall back to `token_export.py` (scans WorkBuddy
    process memory). Neither calls refresh (to avoid rotating the token right after export),
    neither uses the network or uploads anything.
+   New-client support: probes the 5.13.1+ credential path `~/.workbuddy/auth/workbuddy-desktop.info`
+   first (falls back to legacy paths, also covers WorkBuddy AI edition / Linux XDG / CodeBuddy CLI),
+   resolves the active version via `activation.record`, tolerates launcher prefix logs, and retries
+   reading the credential file when it is briefly locked by the client.
 
 ### Option 2: Desktop client login state (engine native format)
 

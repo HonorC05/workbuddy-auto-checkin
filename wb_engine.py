@@ -2971,6 +2971,8 @@ def run_full(uin, session, mode="auto"):
         try:
             _code, out = run_checkin(headers, endpoint)
             summary["checkin"] = out.get("report", "")
+            # [上游 v67+/PR#75] 签到结论标记，供推送标题醒目区分成功/失败（成功含幂等「今日已签」）
+            summary["checked_in"] = bool(_code == 0 and out.get("result") in ("CLAIMED", "ALREADY"))
             log("✅ 签到: %s" % summary["checkin"])
             if out.get("result") == "NO_SESSION":
                 summary["rest"] = ["登录态失效"]

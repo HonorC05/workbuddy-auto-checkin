@@ -75,13 +75,28 @@ def find_auth_file():
         return override if os.path.exists(override) else None
     home = os.path.expanduser("~")
     local = os.environ.get("LOCALAPPDATA") or os.path.join(home, "AppData", "Local")
+    xdg_data = os.environ.get("XDG_DATA_HOME") or os.path.join(home, ".local", "share")
+    new_auth_dir = os.path.join(home, ".workbuddy", "auth")
+    ext = os.path.join("CodeBuddyExtension", "Data", "Public", "auth")
     candidates = [
-        os.path.join(local, "CodeBuddyExtension", "Data", "Public", "auth", "workbuddy-desktop.info"),
+        # WorkBuddy 5.13.1+ 桌面端新凭据位置（旧路径会保留但不再更新，必须优先新路径）
+        os.path.join(new_auth_dir, "workbuddy-desktop.info"),
+        # Windows 桌面端旧位置
+        os.path.join(local, ext, "workbuddy-desktop.info"),
         os.path.join(local, "WorkBuddyExtension", "Data", "Public", "auth", "workbuddy-desktop.info"),
         os.path.join(local, "workbuddy-desktop.info"),
+        # macOS 桌面端
         os.path.join(home, "Library", "Application Support", "workbuddy-desktop.info"),
+        os.path.join(home, "Library", "Application Support", "CodeBuddyExtension", "Data", "Public", "auth",
+                     "workbuddy-desktop.info"),
+        # Linux 桌面端 / CodeBuddy CLI（XDG 数据目录）
+        os.path.join(xdg_data, ext, "workbuddy-desktop.info"),
         os.path.join(home, ".config", "workbuddy-desktop.info"),
-        os.path.join(home, ".workbuddy", "auth", "workbuddy-desktop.info"),
+        # WorkBuddy AI 版 / CodeBuddy CLI
+        os.path.join(new_auth_dir, "workbuddy-desktop-ai.info"),
+        os.path.join(local, ext, "workbuddy-desktop-ai.info"),
+        os.path.join(local, ext, "Tencent-Cloud.coding-copilot.info"),
+        os.path.join(xdg_data, ext, "Tencent-Cloud.coding-copilot.info"),
     ]
     for c in candidates:
         if os.path.exists(c):
@@ -89,11 +104,29 @@ def find_auth_file():
     return None
 
 
+def _semver(text):
+    return re.fullmatch(r"[0-9]{1,8}(?:\.[0-9]{1,8}){1,3}", text or "")
+
+
 def app_from_versions(root):
-    """新版客户端顶层 WorkBuddy.exe 只是启动壳；真 Electron 在 versions/<ver>/WorkBuddy-app.exe。"""
+    """新版客户端顶层 WorkBuddy.exe 只是启动壳；真 Electron 在 versions/<ver>/WorkBuddy-app.exe。
+
+    [!] 5.12.1+ 优先读 activation.record（首行 WB-ACTIVATION-1，第 4 行为激活版本号），
+    缺失/失效时再按版本号降序回退，避免多版本并存时选到非当前激活版本。
+    """
     versions_dir = os.path.join(root, "versions")
     if not os.path.isdir(versions_dir):
         return None
+    try:
+        with open(os.path.join(root, "activation.record"), "r", encoding="utf-8") as f:
+            lines = f.read(4096).splitlines()
+        if (len(lines) >= 4 and lines[0] == "WB-ACTIVATION-1"
+                and _semver(lines[3].strip())):
+            active = os.path.join(versions_dir, lines[3].strip(), "WorkBuddy-app.exe")
+            if os.path.isfile(active):
+                return active
+    except (OSError, UnicodeError):
+        pass
     candidates = []
     for name in os.listdir(versions_dir):
         app = os.path.join(versions_dir, name, "WorkBuddy-app.exe")
@@ -175,10 +208,21 @@ def get_at_rest_key(exe):
                 raise SystemExit("解密助手启动超时（总时限 %.0f 秒）" % AUTH_TIMEOUT)
             wait = max(min(wait * 2, remaining), 0.5)
             print("解密助手仍在启动，继续等待（剩余 %.0f 秒）…" % remaining)
-    try:
-        reply = json.loads(out.decode("utf-8"))
-    except (ValueError, UnicodeError):
-        text = out.decode("utf-8", "replace")
+    text = out.decode("utf-8", "replace")
+    reply = None
+    # 启动壳可能先往 stdout 打 activation-log 前缀行；从末尾逐行找我们的 JSON 回执
+    for line in reversed(text.splitlines()):
+        s = line.strip()
+        if not s.startswith("{"):
+            continue
+        try:
+            obj = json.loads(s)
+        except ValueError:
+            continue
+        if isinstance(obj, dict) and obj.get("version") == 1:
+            reply = obj
+            break
+    if reply is None:
         if "activation-log" in text:
             raise SystemExit("选到的是新版客户端启动壳，无法执行内联 JS；"
                              "请让 WORKBUDDY_EXE 指向 versions/<版本>/WorkBuddy-app.exe")
@@ -195,8 +239,17 @@ def main():
     if not auth_file:
         raise SystemExit("未找到登录态文件，请确认客户端已登录（或设置 WORKBUDDY_AUTH_FILE）")
     print("[1/4] 登录态文件：%s" % auth_file)
-    with open(auth_file, "r", encoding="utf-8") as f:
-        session = json.load(f)
+    # 客户端刷新令牌时会短暂独占凭据文件（Windows PermissionError），等 2 秒重试
+    session = None
+    for _i in range(3):
+        try:
+            with open(auth_file, "r", encoding="utf-8") as f:
+                session = json.load(f)
+            break
+        except PermissionError:
+            if _i == 2:
+                raise SystemExit("登录态文件被客户端占用，无法读取（请稍后重试）")
+            time.sleep(2.0)
     raw = (session.get("auth") or {}).get("refreshToken")
     if raw is None:
         raise SystemExit("登录态中无 refreshToken")

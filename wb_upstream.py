@@ -1607,7 +1607,14 @@ def finalize(ctx, rows):
         log("💰 增量统计异常（%s: %s）" % (type(e).__name__, str(e)[:60]))
     try:
         if os.environ.get("WORKBUDDY_UPSTREAM_NOTIFY", "").strip() in ("1", "true"):
-            title = "WorkBuddy 自动签到报告"
+            # [上游 v67+/PR#75] 推送标题按签到结果醒目提示（✅ 成功 / ❌ 失败；凭据失效单独标注）
+            ok = bool(summary.get("checked_in"))
+            if ok:
+                title = "✅ WorkBuddy 签到成功"
+            elif "登录态失效" in (summary.get("rest") or []):
+                title = "❌ WorkBuddy 签到失败（登录态失效）"
+            else:
+                title = "❌ WorkBuddy 签到失败"
             body = "积分增量: %s\n%s" % (summary.get("credits_delta", "?"),
                                       summary.get("checkin", ""))
             n = notify_all(title, body)

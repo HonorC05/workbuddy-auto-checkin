@@ -96,6 +96,7 @@ workbuddy-auto-checkin/
 - 签到分钟级补签队列、智能补签候选、一次性补偿 / 新手礼包
 - 小程序活动任务（星巴克 / 记者节）、`skill_share` 真实分享渠道、连续任务 2~7
 - 每日活跃上报、会话数上限清理、多通道推送（Bark / Server酱 / 钉钉 / 企业微信 / WxPusher）
+- 推送标题按签到结果醒目提示（`✅ 成功` / `❌ 失败`，登录态失效单独标注）
 
 所有新增能力默认开启、逐项 `try/except` 隔离，单项异常不影响既有签到与领奖链路；
 活动会话只向受信任的官方 HTTPS 域名发送令牌，状态文件不保存凭据 / UID / 手机号。
@@ -150,6 +151,9 @@ pip install cryptography   # 仅在使用 export_rt.py 时需要
    `token_export_v2.py` 借客户端自身的 Electron 官方接口取密钥，稳定可靠；若它因环境
    差异失败，可退回 `token_export.py`（扫 WorkBuddy 进程内存找密钥）。两者都不主动调
    refresh（避免令牌被轮换作废），不联网、不上传。
+   新版适配：优先探测 5.13.1+ 新凭据位置 `~/.workbuddy/auth/workbuddy-desktop.info`
+   （旧路径保留回退，并兼容 WorkBuddy AI 版 / Linux XDG / CodeBuddy CLI），运行时按
+   `activation.record` 锁定当前激活版本、容忍启动器前缀日志，读取凭据遇文件占用自动重试。
 
 ### 方式二：桌面客户端登录态（引擎原生格式）
 
