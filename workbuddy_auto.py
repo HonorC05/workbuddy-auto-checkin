@@ -212,8 +212,9 @@ def load_session():
     rt_cfg = _read_json(RT_FILE) or {}
     rt = rt_cfg.get("refresh_token") or rt_cfg.get("rt")
     # 2) 环境变量兜底
+    env_rt = os.environ.get("WORKBUDDY_RT") or ""
     if not rt:
-        rt = os.environ.get("WORKBUDDY_RT")
+        rt = env_rt
     # 3) 同目录 rt.txt 兜底（便于迁移）
     if not rt:
         p = os.path.join(HERE, "rt.txt")
@@ -224,6 +225,12 @@ def load_session():
                 rt = None
     if rt:
         at, new_rt = E.refresh_one(rt)
+        # [上游 v3.55/v60] 令牌池 RT 被吊销时，回退到环境变量里显式提供的新 RT 重试一次
+        if not at and env_rt and env_rt != rt and "revoked" in str(new_rt).lower():
+            log("⚠️  配置里 refresh token 已被吊销，尝试环境变量 WORKBUDDY_RT 提供的新令牌...")
+            at, new_rt = E.refresh_one(env_rt)
+            if at:
+                rt = env_rt
         if at:
             p = E._jwt_payload(at)
             uid = p.get("sub") or p.get("userId") or ""
@@ -238,7 +245,12 @@ def load_session():
                 "account": {"uid": uid, "nickname": nick},
             }
         else:
-            log("⚠️  refresh 失败：%s（令牌可能已失效，请重新导出）" % (new_rt or "未知"))
+            # [上游 v3.55/v60] revoked 时给出明确排查指引，避免盲目反复重试
+            if "revoked" in str(new_rt).lower():
+                log("❌ refresh token 被服务端吊销（revoked）：需在桌面端退出登录并重新登录，"
+                    "删除 workbuddy-desktop.info 旧登录态强制重新授权，再用 export 工具导出新令牌写回")
+            else:
+                log("⚠️  refresh 失败：%s（令牌可能已失效，请重新导出）" % (new_rt or "未知"))
     # 4) 兼容引擎原生 auths/*.json
     creds = E.load_creds()
     if creds:

@@ -60,6 +60,8 @@ workbuddy-auto-checkin/
 ├── start.py             # 【本仓库原创】跨平台无人值守启动器（win / mac / linux 通用）
 ├── task_catalog.py      # 【本仓库原创】任务分类索引（按类型定位代码实现）
 ├── export_rt.py         # 【本仓库原创】长效令牌导出工具（Windows 客户端本机用）
+├── token_export_v2.py   # 【本仓库原创】令牌导出首选（客户端 Electron 官方接口解密，稳定）
+├── token_export.py      # 【本仓库原创】令牌导出兜底（扫进程内存找密钥）
 ├── start.sh             # Unix 备用拉起脚本（bash）
 └── workbuddy-auto.service  # systemd 单元（真机 / VPS 常驻用）
 ```
@@ -137,6 +139,17 @@ pip install cryptography   # 仅在使用 export_rt.py 时需要
    > 隐私：`export_rt.py` 只读取**本机当前用户**的客户端登录态，路径由
    > `LOCALAPPDATA` / `XDG_DATA_HOME` / `~` 等环境变量自动推导；代码与文档中不含任何
    > 真实用户名、绝对路径、UID、邮箱或令牌。解密仅在本机进行，不联网、不上传。
+
+   **令牌失效（refresh token revoked）时**：普通重登往往会复用旧会话、导出的还是旧令牌。
+   用 `token_export_v2.py`（首选）按此流程：
+   ① 彻底退出客户端（托盘退出 + 任务管理器确认无 `WorkBuddy-app.exe`）→
+   ② 删除 `workbuddy-desktop.info`（可先改名 `.bak` 备份）→
+   ③ 重新打开客户端用微信重新登录（强制全新授权）→
+   ④ 保持客户端开着，双击 `token_export_v2.py`，确认打印的「令牌签发时间」是刚刚的新时间 →
+   ⑤ 把生成的 `rt_exported.txt` 内容写回 `checkin-rt.json`。
+   `token_export_v2.py` 借客户端自身的 Electron 官方接口取密钥，稳定可靠；若它因环境
+   差异失败，可退回 `token_export.py`（扫 WorkBuddy 进程内存找密钥）。两者都不主动调
+   refresh（避免令牌被轮换作废），不联网、不上传。
 
 ### 方式二：桌面客户端登录态（引擎原生格式）
 

@@ -175,6 +175,7 @@ TASK_NAME_CN = {
     "Hp_Appearance": "和平精英主题",
     "Buddy_App": "发现应用",
     "Buddy_App_QQ": "企鹅教师助手",
+    "Buddy_APP_Click": "体验发现应用",  # [上游 v3.55/v65] 新版「发现应用」任务码，实测 +50积分+5能量
     "Model_chat_GLM5.2": "GLM-5.2模型对话",
     "black_cat": "夜猫子活动",
     "Expert_team_use_3": "召唤3次专家团",
@@ -1764,16 +1765,46 @@ def t_team_3(headers, uid, nick, log):
     log("召唤3次专家团: %s %s/%s" % (st, cur, tgt))
 
 
+def _buddy_app_codes(headers=None):
+    """[上游 v3.55/v63] Buddy 应用任务码：固定三个 + 动态发现「发现应用」类新码。
+
+    WorkBuddy 会不定时上线新版「体验 WorkBuddy『发现应用』」任务（不同 task_code，
+    可能带客户端版本门槛）。按标题/描述匹配，避免新 code 未收录就被漏掉。
+    """
+    codes = ["Buddy_App", "Buddy_App_QQ", "Buddy_APP_Click"]
+    try:
+        rows = fetch_tasks(headers, max_age=TASKS_CACHE_TTL) if headers else []
+    except Exception:
+        rows = []
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        code = str(row.get("task_code") or row.get("code") or "").strip()
+        if not code or code in codes:
+            continue
+        blob = " ".join(str(row.get(k) or "") for k in
+                        ("title", "task_title", "task_name", "task_desc", "description"))
+        if "发现应用" in blob or "Buddy 应用" in blob or "Buddy应用" in blob:
+            codes.append(code)
+    return codes
+
+
 def t_buddy_apps(headers, uid, nick, log):
-    """发现应用 / 企鹅教师助手：Buddy 五连事件链。"""
-    for task in ("Buddy_App", "Buddy_App_QQ"):
+    """发现应用 / 企鹅教师助手：Buddy 五连事件链。
+
+    [上游 v3.55/v63-v65] 动态发现新版「发现应用」任务；所有 buddy 应用任务统一用
+    真机验证过的「企鹅教师助手」Buddy id（cb_y5Dy46tPQGGWtueMxXbe）上报 buddy5 五连，
+    进入它会把「进入任意 Buddy 应用」等判据一并点亮。
+    """
+    for task in _buddy_app_codes(headers):
         if _budget_left() <= 15:
             break
         st, cur, tgt = prog(headers, task)
         if not _pending(st):
             continue
-        buddy_id = QQ_TPL if "QQ" in task else "buddy-app-default"
-        buddy_name = "企鹅教师助手" if "QQ" in task else "发现应用"
+        # [上游 v3.54] 统一用真机验证过的企鹅教师助手 id，不再用占位 buddy-app-default
+        buddy_id = QQ_TPL
+        buddy_name = "企鹅教师助手"
         evs = desktop_buddy5_sequence(uid, nick, buddy_id, buddy_name)
         report_desktop_events(headers, uid, nick, evs)
         log("%s: 五连事件已上报" % task_cn(task))

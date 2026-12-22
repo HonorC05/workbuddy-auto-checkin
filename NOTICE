@@ -35,12 +35,19 @@ WorkBuddy 全自动积分助手 —— 第三方来源与版权归属声明 (NOT
   版权：HonorC05 (workbuddy-auto-checkin)。
 
 
-3. 长效令牌导出工具 (export_rt.py)
+3. 长效令牌导出工具 (export_rt.py / token_export.py / token_export_v2.py)
 --------------------------------------------------------------------------------
   本仓库原创。仅在已登录的 Windows 桌面客户端本机运行，从客户端登录态文件解出
   refreshToken，供 workbuddy_auto.py 配置长效令牌；解密仅在本机进行，不联网、
   不上传数据。
-  版权：HonorC05 (workbuddy-auto-checkin)。
+  token_export.py（扫进程内存找密钥）为本仓库原创。
+  token_export_v2.py 为独立重写实现，仅采用「借客户端自身 Electron 运行时 +
+  官方 electron_browser_workbuddy_storage 接口取密钥」这一通用技术手段；该思路
+  参考自社区项目 FXmonkey/workbuddy_auto_checkin（https://github.com/FXmonkey/workbuddy_auto_checkin，
+  该仓库未标注许可证），未复制其源码，加密信封解析与 AES-GCM 解密复用本仓库
+  wb_engine.py 的实现。
+  版权：上述原创部分归 HonorC05 (workbuddy-auto-checkin)；通用技术手段的天生方法
+  不受版权保护，社区致谢见上。
 
 
 4. 上游能力合入层 (wb_upstream.py)

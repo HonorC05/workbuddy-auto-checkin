@@ -63,6 +63,8 @@ workbuddy-auto-checkin/
 ├── start.py             # [this repo original] cross-platform unattended launcher (win / mac / linux)
 ├── task_catalog.py      # [this repo original] task catalog index (locate code by category)
 ├── export_rt.py         # [this repo original] long-lived token exporter (run on the Windows client machine)
+├── token_export_v2.py   # [this repo original] token exporter, preferred (client Electron official API decrypt)
+├── token_export.py      # [this repo original] token exporter fallback (scans process memory for key)
 ├── start.sh             # Unix-only fallback launcher (bash)
 └── workbuddy-auto.service  # systemd unit (for bare-metal / VPS)
 ```
@@ -145,6 +147,18 @@ pip install cryptography   # only needed when using export_rt.py
    > paths are derived from `LOCALAPPDATA` / `XDG_DATA_HOME` / `~` environment variables.
    > No code or docs contain any real username, absolute path, UID, email or token.
    > Decryption happens locally only — no network, no upload.
+
+   **When the token is revoked** (`refresh token revoked`): a plain re-login usually reuses the
+   old session and re-exports the same stale token. Use `token_export_v2.py` (preferred) and
+   follow: (1) fully quit the client (tray quit + confirm no `WorkBuddy-app.exe` in Task
+   Manager) → (2) delete `workbuddy-desktop.info` (rename to `.bak` as backup) → (3) reopen
+   the client and log in via WeChat again (force a fresh authorization) → (4) keep the client
+   open and run `token_export_v2.py`; confirm the printed "token issued at" is the new time →
+   (5) write the generated `rt_exported.txt` content back to `checkin-rt.json`.
+   `token_export_v2.py` obtains the key via the client's own Electron official API (stable);
+   if it fails due to environment differences, fall back to `token_export.py` (scans WorkBuddy
+   process memory). Neither calls refresh (to avoid rotating the token right after export),
+   neither uses the network or uploads anything.
 
 ### Option 2: Desktop client login state (engine native format)
 
